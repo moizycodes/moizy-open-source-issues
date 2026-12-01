@@ -226,6 +226,7 @@ test('invalid timeout configuration is rejected', () => {
     for (const bad of [0, -1, NaN, Infinity, '1000', null]) {
         assert.throws(() => createShutdownCoordinator({ timeout: bad }), TypeError);
     }
+    assert.throws(() => createShutdownCoordinator({ timeout: 2147483648 }), RangeError);
     assert.throws(() => createShutdownCoordinator(null), TypeError);
     assert.throws(() => createShutdownCoordinator('nope'), TypeError);
 });

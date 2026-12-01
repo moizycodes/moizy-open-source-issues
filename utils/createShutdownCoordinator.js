@@ -1,5 +1,8 @@
 'use strict';
 
+/** Largest delay setTimeout supports; larger values would fire after 1ms. */
+const MAX_TIMEOUT = 2147483647;
+
 /**
  * Coordinator lifecycle states.
  * @readonly
@@ -116,6 +119,9 @@ function createShutdownCoordinator(options = {}) {
     const { timeout = 10000 } = options;
     if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0) {
         throw new TypeError('timeout must be a positive, finite number');
+    }
+    if (timeout > MAX_TIMEOUT) {
+        throw new RangeError(`timeout must be at most ${MAX_TIMEOUT}ms (about 24.8 days)`);
     }
 
     /** @type {{name: string, handler: Function, priority: number, order: number}[]} */
