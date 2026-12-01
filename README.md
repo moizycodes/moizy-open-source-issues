@@ -109,6 +109,7 @@ The file itself documents its parameters and return value.
 | `preventDuplicateSubmit` | Returns the in-flight promise instead of running an async function twice. |
 | `createFormSubmissionManager` | Tracks the state of an async form submission and blocks duplicates. |
 | `DuplicateRequestDetector` | Blocks requests whose ID was already seen within a TTL window. |
+| `createShutdownCoordinator` | Runs named cleanup tasks in priority order with a total timeout, collecting successes and failures. |
 
 ### Objects and arrays
 
@@ -299,6 +300,45 @@ node gitignore-generator/gitignore.js node react vscode
 ```
 
 See `gitignore-generator/README.md` for full usage and supported technologies.
+
+### Graceful Shutdown Coordinator
+
+Use `utils/createShutdownCoordinator.js` to run cleanup tasks (close the server, stop workers, disconnect the database) in a predictable order when your app shuts down.
+
+```js
+const { createShutdownCoordinator } = require('./utils/createShutdownCoordinator');
+
+const shutdown = createShutdownCoordinator({ timeout: 10000 });
+
+shutdown.register('http-server', () => server.close(), { priority: 20 });
+shutdown.register('database', () => database.disconnect(), { priority: 10 });
+
+const result = await shutdown.execute();
+console.log(result.state); // 'completed' or 'failed'
+```
+
+**Execution order.** Tasks with a higher `priority` run first. Tasks with equal priority run in registration order. Tasks run one at a time, never in parallel. `getTasks()` shows the exact order before you execute.
+
+**Failures.** If a task throws or rejects, it is recorded in `result.failed` and the remaining tasks still run. `execute()` never rejects. Failures are reported in the result instead.
+
+**Timeout.** `timeout` is one total budget for the whole shutdown, not per task. If a task is still running when it expires, it is reported in `result.failed` with `timedOut: true`, and tasks that had not started are listed in `result.skipped` and are not run.
+
+**State.** `getState()` returns `idle`, `shutting-down`, `completed` or `failed`. Tasks cannot be registered once `execute()` has been called, and calling `execute()` again returns the same result without re-running anything.
+
+**Result shape.**
+
+```js
+{
+  state: 'completed' | 'failed',
+  timedOut: boolean,
+  durationMs: number,
+  succeeded: [{ name, priority, durationMs }],
+  failed:    [{ name, priority, durationMs, error, timedOut }],
+  skipped:   [{ name, priority }]
+}
+```
+
+**Limitations.** A timed-out task is **not cancelled**. JavaScript promises cannot be cancelled, so the underlying operation may still be running. The coordinator only reports that it stopped waiting. It does not register OS signal handlers, does not call `process.exit()`, and does not retry tasks. See `examples/createShutdownCoordinator.js` for a runnable example.
 
 ---
 
